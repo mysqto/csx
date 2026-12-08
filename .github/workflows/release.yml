@@ -24,11 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             target: aarch64-apple-darwin
           # x86_64 mac is cross-compiled on the Apple-Silicon runner — the
           # scarce macos-13 Intel runner was leaving releases stuck in queue.
-          - os: macos-14
+          - os: macos-latest
             target: x86_64-apple-darwin
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
