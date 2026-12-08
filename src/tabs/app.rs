@@ -5,10 +5,12 @@ use super::ghostty::Ghostty;
 use super::iterm2::ITerm2;
 use super::kitty::Kitty;
 use super::process::ProcessTable;
+use super::rex::Rex;
 use super::terminal_app::TerminalApp;
 use super::wezterm::WezTerm;
 use super::TerminalBackend;
-use super::{matches_query, sort_rows, tmux, AgentInfo, Ports, Row, Tab, TabsReport};
+use super::{herdr, inner, tmux};
+use super::{matches_query, sort_rows, AgentInfo, Ports, Row, Tab, TabsReport};
 use crate::agent::{self, Agent, AgentContext};
 use crate::error::{Error, Result};
 use crate::model::Origin;
@@ -29,13 +31,16 @@ pub struct ListOptions {
     pub automated: bool,
 }
 
-/// Every supported terminal backend: ghostty, iterm2, terminal, kitty, wezterm.
+/// Every supported terminal backend: ghostty, iterm2, terminal, kitty,
+/// wezterm, rex.
 ///
 /// `kitty_socket` is an explicit kitty socket; `tmpdir` is the user's `TMPDIR`,
-/// under which kitty's per-pid sockets are looked for.
+/// under which kitty's per-pid sockets are looked for. `rex_cli` is the `rex`
+/// program (see [`super::rex::find_cli`]).
 pub fn backends(
     kitty_socket: Option<String>,
     tmpdir: Option<String>,
+    rex_cli: String,
 ) -> Vec<Box<dyn TerminalBackend>> {
     vec![
         Box::new(Ghostty),
@@ -46,11 +51,12 @@ pub fn backends(
             tmpdir,
         }),
         Box::new(WezTerm),
+        Box::new(Rex { cli: rex_cli }),
     ]
 }
 
 /// Ids of the terminal backends, whose refs start with `<id>:`.
-const TERMINAL_IDS: &[&str] = &["ghostty", "iterm2", "terminal", "kitty", "wezterm"];
+const TERMINAL_IDS: &[&str] = &["ghostty", "iterm2", "terminal", "kitty", "wezterm", "rex"];
 
 /// How the warning starts when the process list could not be read.
 const PS_WARNING: &str = "ps: ";
@@ -78,8 +84,9 @@ fn warning(id: &str, e: &Error) -> String {
 
 /// List tabs and agents as sorted rows, with warnings for backends that failed.
 ///
-/// Outer tabs are sorted before tmux panes are nested under them, so each pane
-/// stays right after its outer tab. Agent rows then move to the top.
+/// Outer tabs are sorted before inner-layer panes (tmux, herdr) are nested
+/// under them, so each pane stays right after its outer tab. Agent rows then
+/// move to the top.
 pub fn list(
     ports: &Ports,
     backends: &[Box<dyn TerminalBackend>],
@@ -88,12 +95,15 @@ pub fn list(
     opts: &ListOptions,
 ) -> TabsReport {
     let mut warnings = Vec::new();
-    // tmux panes need every outer tab to find the one that hosts their client.
+    // Inner-layer panes (tmux, herdr) need every outer tab to find the one
+    // that hosts their client.
     let with_tmux = wants(opts, "tmux");
+    let with_herdr = wants(opts, herdr::ID);
+    let with_inner = with_tmux || with_herdr;
     let mut outer: Vec<Tab> = Vec::new();
     for b in backends {
         let selected = wants(opts, b.id());
-        if !selected && !with_tmux {
+        if !selected && !with_inner {
             continue;
         }
         match b.list(ports) {
@@ -103,13 +113,24 @@ pub fn list(
         }
     }
     sort_rows(&mut outer);
-    let mut rows = outer;
+    let table = ProcessTable::load(ports.cmd);
+    let mut panes = Vec::new();
+    let mut clients = Vec::new();
     if with_tmux {
-        if let Some((panes, clients)) = tmux::list(ports.cmd).ok().flatten() {
-            rows = tmux::nest(rows, &panes, &clients);
+        if let Some((p, c)) = tmux::list(ports.cmd).ok().flatten() {
+            let (p, c) = tmux::to_inner(&p, &c);
+            panes.extend(p);
+            clients.extend(c);
         }
     }
-    let found = match ProcessTable::load(ports.cmd) {
+    if with_herdr {
+        if let Some((p, c)) = herdr::list(ports.cmd, table.as_ref().ok()) {
+            panes.extend(p);
+            clients.extend(c);
+        }
+    }
+    let mut rows = inner::nest(outer, &panes, &clients);
+    let found = match table {
         Ok(table) => agent::detect(&table, agents, ctx),
         Err(e) => {
             warnings.push(format!("{PS_WARNING}{e}"));
@@ -216,10 +237,12 @@ fn agents_first(rows: Vec<Row>) -> Vec<Row> {
 
 /// Focus the tab named by `tab_ref`.
 ///
-/// - `ghostty:`, `iterm2:`, `terminal:`, `kitty:`, `wezterm:` go to that
-///   backend.
+/// - `ghostty:`, `iterm2:`, `terminal:`, `kitty:`, `wezterm:`, `rex:` go to
+///   that backend.
 /// - `tmux:<pane>` switches a client of the pane's session to the pane and
 ///   focuses the outer tab on that client's tty, trying each client in turn.
+/// - `herdr:<session>/<pane>` switches herdr to the pane and focuses the outer
+///   tab on a client's tty of that session, trying each client in turn.
 /// - `tty:<tty>` asks each backend for the tab on that tty.
 pub fn focus(ports: &Ports, backends: &[Box<dyn TerminalBackend>], tab_ref: &str) -> Result<()> {
     let unknown = || Error::other(format!("unknown tab ref: {tab_ref}"));
@@ -227,6 +250,7 @@ pub fn focus(ports: &Ports, backends: &[Box<dyn TerminalBackend>], tab_ref: &str
     match prefix {
         "tty" => focus_tty(ports, backends, rest),
         "tmux" => focus_tmux(ports, backends, rest),
+        herdr::ID => focus_herdr(ports, backends, rest),
         _ => match backends.iter().find(|b| b.id() == prefix) {
             Some(b) => b.focus(ports, tab_ref),
             None if TERMINAL_IDS.contains(&prefix) => {
@@ -245,6 +269,23 @@ fn focus_tmux(ports: &Ports, backends: &[Box<dyn TerminalBackend>], pane_id: &st
     for tty in tmux::client_ttys(pane_id, &clients, &panes)? {
         result = tmux::focus_client(ports.cmd, pane_id, &tty)
             .and_then(|()| focus_tty(ports, backends, &tty));
+        if result.is_ok() {
+            break;
+        }
+    }
+    result
+}
+
+fn focus_herdr(ports: &Ports, backends: &[Box<dyn TerminalBackend>], rest: &str) -> Result<()> {
+    let (session, pane) = herdr::parse_ref(rest)?;
+    herdr::focus_pane(ports.cmd, session, pane)?;
+    let table = ProcessTable::load(ports.cmd)?;
+    let ttys = inner::client_ttys(herdr::ID, session, &herdr::clients(&table));
+    let mut result = Err(Error::other(format!(
+        "herdr session {session} has no attached client"
+    )));
+    for tty in ttys {
+        result = focus_tty(ports, backends, &tty);
         if result.is_ok() {
             break;
         }
@@ -327,9 +368,12 @@ mod tests {
 
     #[test]
     fn backends_lists_every_terminal_in_order() {
-        let b = backends(Some("unix:/tmp/k".into()), None);
+        let b = backends(Some("unix:/tmp/k".into()), None, "rex".into());
         let ids: Vec<&str> = b.iter().map(|b| b.id()).collect();
-        assert_eq!(ids, ["ghostty", "iterm2", "terminal", "kitty", "wezterm"]);
+        assert_eq!(
+            ids,
+            ["ghostty", "iterm2", "terminal", "kitty", "wezterm", "rex"]
+        );
     }
 
     #[test]
@@ -671,6 +715,87 @@ mod tests {
                 "focus:wezterm:wezterm:x"
             ]
         );
+    }
+
+    const HERDR_SESSIONS: &str = r#"{"sessions":[{"name":"work","running":true}]}"#;
+    const HERDR_SNAPSHOT: &str = r#"{"result":{"snapshot":{
+        "panes":[{"pane_id":"w1:p1","tab_id":"w1:t1","workspace_id":"w1","cwd":"/w"}],
+        "tabs":[{"tab_id":"w1:t1","label":"1","number":1}],
+        "workspaces":[{"workspace_id":"w1","label":"api","number":1}]}}}"#;
+
+    fn herdr_os(l: &Log, ps: &str) -> FakeOs {
+        FakeOs::new(l)
+            .answer("ps -axo", ps)
+            .answer("herdr session", HERDR_SESSIONS)
+            .answer_line("herdr --session work api snapshot", HERDR_SNAPSHOT)
+            .answer_line(
+                "herdr --session work pane process-info --pane w1:p1",
+                r#"{"result":{"process_info":{"shell_pid":101}}}"#,
+            )
+    }
+
+    #[test]
+    fn list_nests_herdr_panes_and_attaches_their_agents() {
+        let l = log();
+        let ps = format!(
+            "{}{}200 1 200 200 ttys001 01:00 herdr --session work\n",
+            ps_line(101, "ttys101"),
+            ps_line(10, "ttys101"),
+        );
+        let os = herdr_os(&l, &ps);
+        let b = vec![FakeBackend::new("iterm2", &l)
+            .tabs(vec![
+                with_tty(tab("iterm2", "iterm2:w1", "s", 1, 1), "ttys001"),
+                with_tty(tab("iterm2", "iterm2:w2", "s", 2, 1), "ttys002"),
+            ])
+            .boxed()];
+        let r = run_list(&os, b, vec![agent(10, None, Some(1))], &opts());
+        assert_eq!(ids(&r.rows), ["herdr:work/w1:p1", "iterm2:w1", "iterm2:w2"]);
+        let pane = &r.rows[0];
+        assert_eq!(pane.terminal, "herdr");
+        assert_eq!(pane.title, "api/1");
+        assert_eq!(pane.agent.as_ref().unwrap().pid, 10);
+        assert_eq!((pane.window, pane.index), (1, 1));
+    }
+
+    #[test]
+    fn list_skips_herdr_when_the_filter_leaves_it_out() {
+        let l = log();
+        let os = herdr_os(&l, &ps_line(101, "ttys101"));
+        let b = vec![FakeBackend::new("iterm2", &l).tabs(vec![]).boxed()];
+        let only_iterm = ListOptions {
+            terminals: vec!["iterm2".into()],
+            ..opts()
+        };
+        run_list(&os, b, vec![], &only_iterm);
+        assert!(!l.borrow().iter().any(|c| c.contains("herdr")));
+    }
+
+    #[test]
+    fn focus_herdr_then_the_outer_tab_of_a_client() {
+        let l = log();
+        let ps = format!(
+            "{}300 1 300 300 ttys002 01:00 herdr --session work\n",
+            ps_line(5, "ttys002")
+        );
+        let os = herdr_os(&l, &ps).answer_line("herdr --session work agent focus w1:p1", "{}");
+        let b = vec![FakeBackend::new("iterm2", &l).shows("ttys002").boxed()];
+        focus(&os.ports(), &b, "herdr:work/w1:p1").unwrap();
+        let calls = l.borrow().clone();
+        assert_eq!(calls[0], "run:herdr --session work agent focus w1:p1");
+        assert_eq!(calls.last().unwrap(), "focus_tty:iterm2:ttys002");
+    }
+
+    #[test]
+    fn focus_herdr_errors_without_a_client_or_a_good_ref() {
+        let l = log();
+        let os = herdr_os(&l, &ps_line(5, "ttys002"))
+            .answer_line("herdr --session work agent focus w1:p1", "{}");
+        let b = vec![FakeBackend::new("iterm2", &l).shows("ttys002").boxed()];
+        let e = focus(&os.ports(), &b, "herdr:work/w1:p1").unwrap_err();
+        assert!(e.to_string().contains("no attached client"), "{e}");
+        let e = focus(&os.ports(), &b, "herdr:work").unwrap_err();
+        assert!(e.to_string().contains("bad tab ref"), "{e}");
     }
 
     #[test]

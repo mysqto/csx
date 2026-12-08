@@ -2,6 +2,7 @@
 //! hosts their tmux client, and focused with switch-client/select-window/
 //! select-pane.
 
+use super::inner::{InnerClient, InnerPane};
 use super::{CommandRunner, Tab};
 use crate::error::{Error, Result};
 
@@ -77,56 +78,37 @@ pub fn list(cmd: &dyn CommandRunner) -> Result<Option<(Vec<TmuxPane>, Vec<TmuxCl
     Ok(Some((panes, clients)))
 }
 
-fn pane_tab(p: &TmuxPane, ref_: Option<String>, window: u32, index: u32) -> Tab {
-    Tab {
-        terminal: "tmux".into(),
-        ref_,
-        title: p.title.clone(),
-        cwd: Some(p.cwd.clone()),
-        tty: Some(p.tty.clone()),
-        window,
-        index,
-        agent: None,
-    }
+/// Panes and clients in the shared inner-layer shape (see [`super::inner`]).
+pub fn to_inner(panes: &[TmuxPane], clients: &[TmuxClient]) -> (Vec<InnerPane>, Vec<InnerClient>) {
+    let panes = panes
+        .iter()
+        .map(|p| InnerPane {
+            terminal: "tmux",
+            ref_: format!("tmux:{}", p.id),
+            session: p.session.clone(),
+            window: p.window,
+            pane: p.pane,
+            tty: Some(p.tty.clone()),
+            cwd: Some(p.cwd.clone()),
+            title: p.title.clone(),
+        })
+        .collect();
+    let clients = clients
+        .iter()
+        .map(|c| InnerClient {
+            terminal: "tmux",
+            tty: c.tty.clone(),
+            session: c.session.clone(),
+        })
+        .collect();
+    (panes, clients)
 }
 
-/// Panes as tabs: each directly after the outer tab whose tty is a client tty
-/// of the pane's session (nested panes take that outer tab's window and index).
-/// Panes of a session with no matching outer tab keep the window and pane
-/// index from tmux and are appended at the end. They still get a ref when
-/// their session has a client, because that client may run in a tab whose tty
-/// no backend reports (Ghostty), which `tty:` focus can still find. Panes of a
-/// session with no client get no ref.
+/// Panes as tabs nested under the outer tabs of their clients; see
+/// [`super::inner::nest`].
 pub fn nest(outer: Vec<Tab>, panes: &[TmuxPane], clients: &[TmuxClient]) -> Vec<Tab> {
-    let mut placed = vec![false; panes.len()];
-    let mut out = Vec::with_capacity(outer.len() + panes.len());
-    for tab in outer {
-        let sessions: Vec<&str> = clients
-            .iter()
-            .filter(|c| tab.tty.as_deref() == Some(c.tty.as_str()))
-            .map(|c| c.session.as_str())
-            .collect();
-        let mut nested = Vec::new();
-        for (i, p) in panes.iter().enumerate() {
-            if !placed[i] && sessions.contains(&p.session.as_str()) {
-                placed[i] = true;
-                nested.push(pane_tab(
-                    p,
-                    Some(format!("tmux:{}", p.id)),
-                    tab.window,
-                    tab.index,
-                ));
-            }
-        }
-        out.push(tab);
-        out.extend(nested);
-    }
-    for (p, _) in panes.iter().zip(&placed).filter(|(_, done)| !**done) {
-        let attached = clients.iter().any(|c| c.session == p.session);
-        let ref_ = attached.then(|| format!("tmux:{}", p.id));
-        out.push(pane_tab(p, ref_, p.window, p.pane));
-    }
-    out
+    let (panes, clients) = to_inner(panes, clients);
+    super::inner::nest(outer, &panes, &clients)
 }
 
 /// Client ttys of the pane's session, in `list-clients` order. Errors when the

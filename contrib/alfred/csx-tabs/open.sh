@@ -70,7 +70,7 @@ pick() {
           "\",\"valid\":true,\"variables\":{\"csx_terminal\":\"" id "\",\"csx_save\":\"" save "\",\"csx_tool\":\"" tool "\"}}"
       }
       if (out == "") {
-        out = "{\"title\":\"No supported terminal is installed\",\"subtitle\":\"Install Ghostty, iTerm2, kitty or WezTerm\",\"valid\":false}"
+        out = "{\"title\":\"No supported terminal is installed\",\"subtitle\":\"Install Ghostty, iTerm2, kitty, WezTerm or Rex\",\"valid\":false}"
       }
       print "{\"items\":[" out "]}"
     }'

@@ -1,7 +1,7 @@
 # CSX Tabs
 
 Jump to the terminal tab where an AI coding agent runs, or to any terminal tab.
-The extension supports Ghostty, iTerm2, Terminal, kitty, WezTerm and tmux.
+The extension supports Ghostty, iTerm2, Terminal, kitty, WezTerm, Rex, tmux and herdr.
 
 ## Commands
 

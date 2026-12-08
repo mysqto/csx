@@ -757,6 +757,10 @@ The workflow calls csx. Install csx first. Set csx_path if csx is not in a stand
 						<string>WezTerm</string>
 						<string>wezterm</string>
 					</array>
+					<array>
+						<string>Rex</string>
+						<string>rex</string>
+					</array>
 				</array>
 			</dict>
 			<key>description</key>

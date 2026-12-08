@@ -133,6 +133,8 @@ test("rowCwd falls back to the agent cwd", () => {
 
 test("terminal and tool names", () => {
   assert.equal(terminalName("iterm2"), "iTerm2");
+  assert.equal(terminalName("rex"), "Rex");
+  assert.equal(terminalName("herdr"), "herdr");
   assert.equal(terminalName("alacritty"), "alacritty");
   assert.equal(toolName("claude-code"), "Claude Code");
   assert.equal(toolName("devin"), "Devin");

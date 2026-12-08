@@ -13,7 +13,7 @@ export function csxCandidates(home: string, preference: string | undefined): str
 }
 
 /** Raycast starts commands with a short PATH. csx runs osascript, ps and lsof
- * from the system folders, which come first, and kitten, wezterm and tmux from
+ * from the system folders, which come first, and kitten, wezterm, tmux and herdr from
  * the install folders. */
 export function extendedPath(home: string, path: string | undefined): string {
   const parts = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", ...binDirs(home), ...(path ? path.split(":") : [])];

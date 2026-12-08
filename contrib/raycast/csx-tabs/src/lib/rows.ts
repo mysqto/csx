@@ -58,7 +58,9 @@ const TERMINAL_NAMES: Record<string, string> = {
   terminal: "Terminal",
   kitty: "kitty",
   wezterm: "WezTerm",
+  rex: "Rex",
   tmux: "tmux",
+  herdr: "herdr",
 };
 
 const TOOL_NAMES: Record<string, string> = {

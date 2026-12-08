@@ -27,6 +27,13 @@ All notable changes to csx are documented here. The format follows
   rows, and `--json` adds a `closed` array. csx skips a session that runs, has
   a missing or unsafe folder, or has a folder path that is not absolute. If
   the process list is unreadable, csx hides the list and warns.
+- **Rex support.** `csx tabs` lists the tabs and panes of Rex, focuses them,
+  and opens a tab to resume a closed session (`--terminal rex`). Alfred and
+  Raycast show Rex. csx finds the `rex` command on PATH or in the Rex app
+  folder, and never starts a Rex server to list or focus.
+- **herdr support.** herdr panes are listed under the terminal tab that runs
+  their herdr client, like tmux panes, and agents in them are detected. Focus
+  switches herdr to the pane, then focuses that tab.
 - **`csx tabs terminals [--json]`** lists the installed terminals.
   **`csx tabs open --terminal <id> <tool> <session id>`** opens a new tab in
   the session folder and runs the resume command. If the session already runs

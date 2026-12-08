@@ -19,12 +19,13 @@ pub(crate) fn log() -> Log {
     Rc::new(RefCell::new(Vec::new()))
 }
 
-/// OS ports. `run` answers by `"<program> <first arg>"` from `answers`; a
-/// missing key is an error. `run_jxa` records the script and answers from
+/// OS ports. `run` answers by the whole command line from `lines`, else by
+/// `"<program> <first arg>"` from `answers`; a missing key is an error. `run_jxa` records the script and answers from
 /// `osa_answers` in order, then with `""`. Every call is logged.
 pub(crate) struct FakeOs {
     pub log: Log,
     pub answers: HashMap<String, std::result::Result<String, String>>,
+    pub lines: HashMap<String, std::result::Result<String, String>>,
     pub osa_answers: RefCell<VecDeque<std::result::Result<String, String>>>,
     pub scripts: RefCell<Vec<String>>,
 }
@@ -34,6 +35,7 @@ impl FakeOs {
         FakeOs {
             log: log.clone(),
             answers: HashMap::new(),
+            lines: HashMap::new(),
             osa_answers: RefCell::new(VecDeque::new()),
             scripts: RefCell::new(Vec::new()),
         }
@@ -54,6 +56,13 @@ impl FakeOs {
     /// Answer `key` (`"<program> <first arg>"`) with `out`.
     pub fn answer(mut self, key: &str, out: &str) -> Self {
         self.answers.insert(key.into(), Ok(out.into()));
+        self
+    }
+
+    /// Answer the whole command line `line` (`"<program> <args...>"`) with
+    /// `out`; it wins over [`FakeOs::answer`].
+    pub fn answer_line(mut self, line: &str, out: &str) -> Self {
+        self.lines.insert(line.into(), Ok(out.into()));
         self
     }
 
@@ -78,8 +87,9 @@ impl CommandRunner for FakeOs {
         self.log
             .borrow_mut()
             .push(format!("run:{program} {}", args.join(" ")));
+        let line = format!("{program} {}", args.join(" "));
         let key = format!("{program} {}", args.first().copied().unwrap_or(""));
-        match self.answers.get(&key) {
+        match self.lines.get(&line).or_else(|| self.answers.get(&key)) {
             Some(Ok(out)) => Ok(out.clone()),
             Some(Err(e)) => Err(Error::other(e.clone())),
             None => Err(Error::other(format!("no fake answer for {key}"))),

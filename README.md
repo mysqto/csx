@@ -324,10 +324,12 @@ shell. Then it brings the terminal to the front.
 - If the config folder of the session is not the default, csx passes it as
   `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_DATA_HOME`.
 - Terminal.app opens a new window, because its AppleScript has no "new tab".
-- If Ghostty, iTerm2, WezTerm or Terminal is not running, csx starts it. An
+- If Ghostty, iTerm2, WezTerm, Rex or Terminal is not running, csx starts it. An
   extra empty tab or window can appear. Terminal can open its default window
   as well as the new one.
 - kitty must run, and it needs remote control. See "kitty setup".
+- Rex opens the new tab in the session that the Rex app shows. If no session
+  exists, csx creates one.
 
 ### Supported terminals
 
@@ -338,8 +340,15 @@ shell. Then it brings the terminal to the front.
 | iTerm2       | AppleScript: windows, tabs, sessions                  | select the session, tab and window      | yes                         | Built from documentation, not tested live |
 | kitty        | `kitten @ ls` (needs remote control)                  | `kitten @ focus-window`, then activate  | from the foreground process | Built from documentation, not tested live |
 | WezTerm      | `wezterm cli list --format json`                      | `wezterm cli activate-pane`             | yes                         | Built from documentation, not tested live |
+| Rex 1.0+     | `rex ls`, `rex session inspect`, `rex block call`     | select the session and tab, then `rex focus` | from the foreground process | Checked live |
 
-tmux panes are listed under the terminal tab that shows their client.
+tmux and herdr panes are listed under the terminal tab that shows their
+client. To focus a pane, csx switches tmux or herdr to it, then focuses that
+terminal tab. herdr panes on another machine (`--remote`) are not listed.
+
+csx never starts a Rex server to list or focus. The `rex` command is often not
+on PATH, so csx also looks in the Rex app folder,
+`~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`.
 
 ### Supported agents
 

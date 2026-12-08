@@ -4,12 +4,15 @@
 pub mod app;
 pub mod closed;
 pub mod ghostty;
+pub mod herdr;
+pub mod inner;
 pub mod iterm2;
 pub mod kitty;
 pub mod open;
 pub mod os_shim;
 pub mod process;
 pub mod render;
+pub mod rex;
 pub mod terminal_app;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -62,7 +65,8 @@ pub struct AgentInfo {
 /// One terminal tab, optionally with an agent running in it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Tab {
-    /// Terminal id: `ghostty`, `iterm2`, `terminal`, `kitty`, `wezterm` or `tmux`.
+    /// Terminal id: `ghostty`, `iterm2`, `terminal`, `kitty`, `wezterm`, `rex`,
+    /// `tmux` or `herdr`.
     pub terminal: String,
     /// Backend-issued reference used to focus the tab.
     #[serde(rename = "ref")]
@@ -201,8 +205,15 @@ pub const WEZTERM: TerminalInfo = TerminalInfo {
     bundle_id: "com.github.wez.wezterm",
 };
 
+/// Rex.
+pub const REX: TerminalInfo = TerminalInfo {
+    id: "rex",
+    name: "Rex",
+    bundle_id: "com.superlogical.rex",
+};
+
 /// Every terminal `csx tabs open` supports, in the order pickers show them.
-pub const TERMINALS: &[TerminalInfo] = &[GHOSTTY, ITERM2, TERMINAL, KITTY, WEZTERM];
+pub const TERMINALS: &[TerminalInfo] = &[GHOSTTY, ITERM2, TERMINAL, KITTY, WEZTERM, REX];
 
 /// The terminals of [`TERMINALS`] that are installed, in that order. A
 /// terminal is installed when Spotlight finds an app with its bundle id.
@@ -522,9 +533,15 @@ mod tests {
     #[test]
     fn terminals_in_target_order_and_json_without_bundle_id() {
         let ids: Vec<&str> = TERMINALS.iter().map(|t| t.id).collect();
-        assert_eq!(ids, ["ghostty", "iterm2", "terminal", "kitty", "wezterm"]);
+        assert_eq!(
+            ids,
+            ["ghostty", "iterm2", "terminal", "kitty", "wezterm", "rex"]
+        );
         let names: Vec<&str> = TERMINALS.iter().map(|t| t.name).collect();
-        assert_eq!(names, ["Ghostty", "iTerm2", "Terminal", "kitty", "WezTerm"]);
+        assert_eq!(
+            names,
+            ["Ghostty", "iTerm2", "Terminal", "kitty", "WezTerm", "Rex"]
+        );
         let bundles: Vec<&str> = TERMINALS.iter().map(|t| t.bundle_id).collect();
         assert_eq!(
             bundles,
@@ -533,7 +550,8 @@ mod tests {
                 "com.googlecode.iterm2",
                 "com.apple.Terminal",
                 "net.kovidgoyal.kitty",
-                "com.github.wez.wezterm"
+                "com.github.wez.wezterm",
+                "com.superlogical.rex"
             ]
         );
         assert_eq!(
@@ -550,9 +568,10 @@ mod tests {
             .answer(&q("com.mitchellh.ghostty"), "/Applications/Ghostty.app\n")
             .answer(&q("com.googlecode.iterm2"), " \n")
             .fail(&q("net.kovidgoyal.kitty"), "mdfind failed")
-            .answer(&q("com.github.wez.wezterm"), "/Applications/WezTerm.app\n");
+            .answer(&q("com.github.wez.wezterm"), "/Applications/WezTerm.app\n")
+            .answer(&q("com.superlogical.rex"), "/Applications/Rex.app\n");
         let got: Vec<&str> = installed_terminals(&os).iter().map(|t| t.id).collect();
-        assert_eq!(got, ["ghostty", "terminal", "wezterm"]);
+        assert_eq!(got, ["ghostty", "terminal", "wezterm", "rex"]);
         // Terminal ships with macOS: it needs no lookup.
         assert_eq!(
             *l.borrow(),
@@ -561,6 +580,7 @@ mod tests {
                 "run:mdfind kMDItemCFBundleIdentifier == 'com.googlecode.iterm2'",
                 "run:mdfind kMDItemCFBundleIdentifier == 'net.kovidgoyal.kitty'",
                 "run:mdfind kMDItemCFBundleIdentifier == 'com.github.wez.wezterm'",
+                "run:mdfind kMDItemCFBundleIdentifier == 'com.superlogical.rex'",
             ]
         );
     }

@@ -1228,7 +1228,10 @@ mod tests {
         );
         assert_eq!(item["config"]["pairs"], serde_json::Value::Array(want));
         let names: Vec<&str> = crate::tabs::TERMINALS.iter().map(|t| t.name).collect();
-        assert_eq!(names, ["Ghostty", "iTerm2", "Terminal", "kitty", "WezTerm"]);
+        assert_eq!(
+            names,
+            ["Ghostty", "iTerm2", "Terminal", "kitty", "WezTerm", "Rex"]
+        );
     }
 
     // ---- open.sh -----------------------------------------------------------

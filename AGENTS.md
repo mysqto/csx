@@ -105,9 +105,10 @@ one real adapter.
 | `chat_shim.rs`      | `AnthropicChat` — the Messages HTTP adapter.                         | `ChatClient` → **shim**                 |
 | `analyze.rs`        | Session analysis (`Analyzer`, entities, prompt hashing) + store.     | consumes `Embedder`/`ChatClient` ports  |
 | `tabs/mod.rs`       | Tab and agent types, the OS ports (`OsaRunner`, `CommandRunner`, `TtyWriter`, `Sleeper`), `TerminalBackend`, sorting and query matching; `TERMINALS`, `installed_terminals` (Spotlight by bundle id) and `launch` (start a terminal, poll until ready). | defines the ports |
-| `tabs/app.rs`       | The list pipeline (join tabs, tmux panes and agents) and `focus` routing by ref. | consumes the ports |
-| `tabs/ghostty.rs`, `iterm2.rs`, `terminal_app.rs`, `kitty.rs`, `wezterm.rs` | One `TerminalBackend` per terminal: build commands, parse output, open a tab that types a line (`open_tab`). | consume `OsaRunner` / `CommandRunner` / `Sleeper` |
-| `tabs/tmux.rs`, `tabs/process.rs` | tmux panes nested under outer tabs; the `ps` process table. | consume `CommandRunner` |
+| `tabs/app.rs`       | The list pipeline (join tabs, tmux and herdr panes, and agents) and `focus` routing by ref. | consumes the ports |
+| `tabs/ghostty.rs`, `iterm2.rs`, `terminal_app.rs`, `kitty.rs`, `wezterm.rs`, `rex.rs` | One `TerminalBackend` per terminal: build commands, parse output, open a tab that types a line (`open_tab`). | consume `OsaRunner` / `CommandRunner` / `Sleeper` |
+| `tabs/inner.rs`     | Inner layers: nest the panes of a multiplexer after the outer tab that runs its client, and find a session's client ttys. | — |
+| `tabs/tmux.rs`, `tabs/herdr.rs`, `tabs/process.rs` | tmux and herdr panes and clients in the `inner` shapes; the `ps` process table. | consume `CommandRunner` |
 | `tabs/closed.rs`    | Closed sessions for `csx tabs --closed`: indexed sessions no detected agent runs, with title, last prompt and resume command. | — (reads the index and transcripts under a root) |
 | `tabs/open.rs`      | `csx tabs open`: look the session up in the index, check folder and id, focus the tab that already runs it, else `open_tab` with the resume line. | consumes the ports |
 | `tabs/render.rs`    | Pure human, JSON and Alfred rendering of a `TabsReport`.              | —                                       |
@@ -153,6 +154,23 @@ does not touch `Tool` in `model.rs`.
    in `enrich`; the process result wins when both exist.
 5. Test with temp directories and fixture session files. No shim is needed.
 6. Add the tool to the README if users should know about it.
+
+## How to add an inner layer
+
+An inner layer is a multiplexer, such as tmux or herdr, that runs inside an
+outer terminal tab. `tabs/inner.rs` does the nesting and the client lookup.
+
+1. Add `src/tabs/<layer>.rs` with an `ID` and a list function. It returns
+   `InnerPane` and `InnerClient` values. The pane ref is `<ID>:<rest>`. The
+   pane and client ttys have no `/dev/`.
+2. Find the clients in the `ps` process table: a client is a process on a tty.
+   Its `session` must match the session of the panes that it shows.
+3. Add a focus function that switches the layer to the pane.
+4. In `tabs/app.rs`, collect the panes and clients in `list`, and add a
+   `focus` route by `ID`. The route switches the pane, then calls `focus_tty`
+   on each tty from `inner::client_ttys`, as `focus_herdr` does.
+5. Add the id to the filter ids if users can pick it with `--terminal`, and
+   add a display name to `contrib/raycast/csx-tabs/src/lib/rows.ts`.
 
 ---
 

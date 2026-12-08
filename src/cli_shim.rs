@@ -105,7 +105,11 @@ impl RealTabs {
     fn backends(flag: Option<String>) -> Vec<Box<dyn crate::tabs::TerminalBackend>> {
         let env = std::env::var("KITTY_LISTEN_ON").ok();
         let tmpdir = std::env::var("TMPDIR").ok();
-        crate::tabs::app::backends(crate::cli::resolve_kitty_socket(flag, env), tmpdir)
+        let path = std::env::var("PATH").ok();
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let rex_cli =
+            crate::tabs::rex::find_cli(path.as_deref(), home.as_deref(), &|p| p.is_file());
+        crate::tabs::app::backends(crate::cli::resolve_kitty_socket(flag, env), tmpdir, rex_cli)
     }
 
     /// The agent context from the real environment and the index.
