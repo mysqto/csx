@@ -1,0 +1,99 @@
+#!/bin/sh
+# A stand-in for csx that prints made-up tabs and sessions, for Raycast
+# screenshots. It answers only the calls that the extension makes. Set the
+# extension's "CSX Path" preference to this file. See README.md here.
+set -eu
+
+# Agent rows: tabs where an AI coding agent runs.
+agent_rows() {
+  cat <<'EOF'
+{"terminal":"ghostty","ref":"ghostty:demo-1","title":"✳ Add rate limiting","cwd":"/Users/demo/code/orbit-api","tty":null,"window":1,"index":1,
+ "agent":{"tool":"claude-code","pid":4101,"tty":"ttys001","cwd":"/Users/demo/code/orbit-api","session_id":"6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a2b",
+  "title":"Add rate limiting to the API","last_prompt":"add a limit per API key and write the tests","status":"busy","updated_at":"NOW-40",
+  "resume_command":"cd '/Users/demo/code/orbit-api' && claude --resume 6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a2b","origin":"user"}},
+{"terminal":"rex","ref":"rex:demo/w1/b1","title":"checkout","cwd":"/Users/demo/code/orbit-web","tty":"ttys003","window":1,"index":1,
+ "agent":{"tool":"codex","pid":4202,"tty":"ttys003","cwd":"/Users/demo/code/orbit-web","session_id":"01a2b3c4-d5e6-7f80-91a2-b3c4d5e6f708",
+  "title":"Fix the flaky checkout test","last_prompt":"the test fails one run in ten, find out why","status":"idle","updated_at":"NOW-420",
+  "resume_command":"cd '/Users/demo/code/orbit-web' && codex resume 01a2b3c4-d5e6-7f80-91a2-b3c4d5e6f708","origin":"user"}},
+{"terminal":"tmux","ref":"tmux:%3","title":"infra","cwd":"/Users/demo/code/infra","tty":"ttys005","window":1,"index":2,
+ "agent":{"tool":"claude-code","pid":4303,"tty":"ttys005","cwd":"/Users/demo/code/infra","session_id":"9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+  "title":"Upgrade Postgres to 17","last_prompt":"write the migration plan and a rollback step","status":"idle","updated_at":"NOW-2700",
+  "resume_command":"cd '/Users/demo/code/infra' && claude --resume 9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d","origin":"user"}},
+{"terminal":"iterm2","ref":"iterm2:demo-2","title":"settings","cwd":"/Users/demo/code/orbit-web","tty":"ttys007","window":1,"index":1,
+ "agent":{"tool":"devin","pid":4404,"tty":"ttys007","cwd":"/Users/demo/code/orbit-web","session_id":"quiet-harbor",
+  "title":"Dark mode for the settings page","last_prompt":"keep the choice after a reload","status":"idle","updated_at":"NOW-6000",
+  "resume_command":"cd '/Users/demo/code/orbit-web' && devin -r quiet-harbor","origin":"user"}},
+{"terminal":"herdr","ref":"herdr:main/w1:p2","title":"agents/review","cwd":"/Users/demo/code/orbit-api","tty":"ttys009","window":1,"index":2,
+ "agent":{"tool":"gemini","pid":4505,"tty":"ttys009","cwd":"/Users/demo/code/orbit-api","session_id":null,"title":null,"last_prompt":null,
+  "status":"unknown","updated_at":null,"resume_command":null,"origin":null}}
+EOF
+}
+
+# Plain rows: tabs with no agent.
+plain_rows() {
+  cat <<'EOF'
+{"terminal":"ghostty","ref":"ghostty:demo-3","title":"npm run dev","cwd":"/Users/demo/code/orbit-web","tty":null,"window":1,"index":2,"agent":null},
+{"terminal":"ghostty","ref":"ghostty:demo-4","title":"zsh","cwd":"/Users/demo","tty":null,"window":1,"index":3,"agent":null},
+{"terminal":"rex","ref":"rex:demo/w2/b2","title":"logs","cwd":"/Users/demo/code/orbit-api","tty":"ttys011","window":1,"index":2,"agent":null},
+{"terminal":"iterm2","ref":"iterm2:demo-5","title":"htop","cwd":"/Users/demo","tty":"ttys013","window":1,"index":2,"agent":null}
+EOF
+}
+
+# Closed sessions: indexed sessions that no tab runs.
+closed_sessions() {
+  cat <<'EOF'
+{"tool":"claude-code","session_id":"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f","title":"Move the build to Vite","cwd":"/Users/demo/code/orbit-web",
+ "last_prompt":"remove the old webpack configuration","updated_at":"NOW-86400",
+ "resume_command":"cd '/Users/demo/code/orbit-web' && claude --resume 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f","origin":"user"},
+{"tool":"codex","session_id":"01a2b3c4-0000-7000-8000-00000000c0de","title":"Write the onboarding guide","cwd":"/Users/demo/docs",
+ "last_prompt":"add a section about local setup","updated_at":"NOW-180000",
+ "resume_command":"cd '/Users/demo/docs' && codex resume 01a2b3c4-0000-7000-8000-00000000c0de","origin":"user"},
+{"tool":"devin","session_id":"amber-falcon","title":"Speed up the CI cache","cwd":"/Users/demo/code/infra",
+ "last_prompt":"cache the cargo registry between runs","updated_at":"NOW-260000",
+ "resume_command":"cd '/Users/demo/code/infra' && devin -r amber-falcon","origin":"user"},
+{"tool":"claude-code","session_id":"7e8f9a0b-1c2d-4e3f-9a4b-5c6d7e8f9a0b","title":"Add CSV export to reports","cwd":"/Users/demo/code/orbit-api",
+ "last_prompt":"stream the rows so large exports do not time out","updated_at":"NOW-430000",
+ "resume_command":"cd '/Users/demo/code/orbit-api' && claude --resume 7e8f9a0b-1c2d-4e3f-9a4b-5c6d7e8f9a0b","origin":"user"}
+EOF
+}
+
+# Replace each "NOW-<seconds>" with a time that many seconds ago, in ms.
+with_times() {
+  awk -v now="$(date +%s)" '{
+    while (match($0, /"NOW-[0-9]+"/)) {
+      ago = substr($0, RSTART + 5, RLENGTH - 6)
+      $0 = substr($0, 1, RSTART - 1) (now - ago) "000" substr($0, RSTART + RLENGTH)
+    }
+    print
+  }'
+}
+
+report() {
+  agents=0
+  closed=0
+  for a in "$@"; do
+    case $a in
+      --agents) agents=1 ;;
+      --closed) closed=1 ;;
+    esac
+  done
+  {
+    echo '{"rows":['
+    agent_rows
+    if [ "$agents" = 0 ]; then
+      echo ','
+      plain_rows
+    fi
+    echo '],"warnings":[],"closed":['
+    if [ "$closed" = 1 ]; then closed_sessions; fi
+    echo ']}'
+  } | with_times
+}
+
+case "${1:-} ${2:-}" in
+  "--version "*) echo "csx 0.3.0 (demo)" ;;
+  "tabs terminals") echo '[{"id":"ghostty","name":"Ghostty"},{"id":"iterm2","name":"iTerm2"},{"id":"rex","name":"Rex"}]' ;;
+  "tabs focus" | "tabs open") ;;
+  "tabs "*) shift; report "$@" ;;
+  *) echo "error: the demo csx answers only the calls of the Raycast extension" >&2; exit 2 ;;
+esac

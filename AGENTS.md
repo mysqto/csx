@@ -124,7 +124,10 @@ report, with `rows`, `warnings` and `closed`, and both `render_json_matches_rayc
 the extension tests check it. If you rename or remove a field in
 `tabs/mod.rs`, update the fixture, `src/lib/rows.ts` and `src/lib/terminals.ts` (the TS side of the `terminals` JSON) together. Its checks
 are `npm run build`, `npm test`, `npx eslint src test` and
-`npx prettier --check .`, run in that folder.
+`npx prettier --check .`, run in that folder. `contrib/raycast/demo/` holds a stand-in `csx`
+that prints made-up rows for store screenshots. It is outside the extension
+folder, so the store does not get it. If the JSON shape changes, update it
+too; `node --test ../demo/demo.test.ts` checks it.
 
 Data flow: **sources → `index::sync` → `Db` (FTS5/trigram + `embeddings`
 BLOBs) → `search` / `rag::retrieve` → `output` / `AskEngine` → CLI, daemon, or

@@ -26,6 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: node --test ../demo/demo.test.ts
       - run: npx tsc -p tsconfig.json
       - run: npx eslint src test
       - run: npx prettier --check .
