@@ -8,8 +8,7 @@ import { parseReport } from "../csx-tabs/src/lib/rows.ts";
 import { parseTerminals } from "../csx-tabs/src/lib/terminals.ts";
 
 const CSX = fileURLToPath(new URL("csx", import.meta.url));
-const run = (...args: string[]) =>
-  execFileSync(CSX, args, { encoding: "utf8" });
+const run = (...args: string[]) => execFileSync(CSX, args, { encoding: "utf8" });
 
 test("all tabs: agent and plain rows, no closed sessions", () => {
   const r = parseReport(run("tabs", "--json"));
@@ -20,17 +19,7 @@ test("all tabs: agent and plain rows, no closed sessions", () => {
 });
 
 test("AI sessions: agent rows and closed sessions with recent times", () => {
-  const r = parseReport(
-    run(
-      "tabs",
-      "--json",
-      "--agents",
-      "--closed",
-      "--closed-limit",
-      "200",
-      "--automated",
-    ),
-  );
+  const r = parseReport(run("tabs", "--json", "--agents", "--closed", "--closed-limit", "200", "--automated"));
   assert.equal(r.rows.length, 5);
   assert.ok(r.rows.every((row) => row.agent));
   assert.equal(r.closed.length, 4);
@@ -47,9 +36,6 @@ test("terminals, focus, open and other calls", () => {
     ["ghostty", "iterm2", "rex"],
   );
   assert.equal(run("tabs", "focus", "--", "rex:demo/w1/b1"), "");
-  assert.equal(
-    run("tabs", "open", "--terminal", "rex", "--", "codex", "x"),
-    "",
-  );
+  assert.equal(run("tabs", "open", "--terminal", "rex", "--", "codex", "x"), "");
   assert.throws(() => run("sync"));
 });

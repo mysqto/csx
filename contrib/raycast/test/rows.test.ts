@@ -17,7 +17,7 @@ import {
   terminalName,
   toolName,
   type Row,
-} from "../src/lib/rows.ts";
+} from "../csx-tabs/src/lib/rows.ts";
 
 const agentRow = {
   terminal: "ghostty",
@@ -172,7 +172,7 @@ test("rowKey uses the ref, else a fallback that stays unique", () => {
 });
 
 test("parseReport reads the shared fixture that the csx Rust tests also check", () => {
-  const text = readFileSync("test/fixtures/report.json", "utf8");
+  const text = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
   const r = parseReport(text);
   const raw = JSON.parse(text);
   assert.deepEqual(r, raw);

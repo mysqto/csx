@@ -979,7 +979,7 @@ mod tests {
         }]);
         let got: Value = serde_json::from_str(&render_json(&r)).unwrap();
         let want: Value = serde_json::from_str(include_str!(
-            "../../contrib/raycast/csx-tabs/test/fixtures/report.json"
+            "../../contrib/raycast/test/fixtures/report.json"
         ))
         .unwrap();
         assert_eq!(got, want);

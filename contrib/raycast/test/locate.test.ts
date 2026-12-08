@@ -7,7 +7,7 @@ import {
   isAutomatedUnsupported,
   isClosedUnsupported,
   extendedPath,
-} from "../src/lib/locate.ts";
+} from "../csx-tabs/src/lib/locate.ts";
 
 test("binDirs lists Homebrew, MacPorts and Cargo folders", () => {
   assert.deepEqual(binDirs("/Users/me"), [

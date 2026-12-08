@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseTerminals, resumeFailure, resumeTitle, savedChoice } from "../src/lib/terminals.ts";
+import { parseTerminals, resumeFailure, resumeTitle, savedChoice } from "../csx-tabs/src/lib/terminals.ts";
 
 const installed = [
   { id: "ghostty", name: "Ghostty" },

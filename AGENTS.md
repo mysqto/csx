@@ -119,15 +119,17 @@ one real adapter.
 
 `contrib/raycast/csx-tabs/` is a separate TypeScript project, the Raycast
 extension. It runs `csx tabs --json`, `csx tabs --closed --json`, `csx tabs focus -- <ref>`,
-`csx tabs terminals --json` and `csx tabs open`, so the JSON shape is its contract. `test/fixtures/report.json` there holds one
-report, with `rows`, `warnings` and `closed`, and both `render_json_matches_raycast_fixture` in `tabs/render.rs` and
-the extension tests check it. If you rename or remove a field in
-`tabs/mod.rs`, update the fixture, `src/lib/rows.ts` and `src/lib/terminals.ts` (the TS side of the `terminals` JSON) together. Its checks
-are `npm run build`, `npm test`, `npx eslint src test` and
-`npx prettier --check .`, run in that folder. `contrib/raycast/demo/` holds a stand-in `csx`
-that prints made-up rows for store screenshots. It is outside the extension
-folder, so the store does not get it. If the JSON shape changes, update it
-too; `node --test ../demo/demo.test.ts` checks it.
+`csx tabs terminals --json` and `csx tabs open`, so the JSON shape is its contract. The Raycast
+Store wants only what users run in the extension folder, so its tests live in
+`contrib/raycast/test/`. `test/fixtures/report.json` there holds one report, with `rows`,
+`warnings` and `closed`, and both `render_json_matches_raycast_fixture` in `tabs/render.rs` and
+the extension tests check it. If you rename or remove a field in `tabs/mod.rs`, update the
+fixture, `src/lib/rows.ts`, `src/lib/terminals.ts` (the TS side of the `terminals` JSON) and the
+demo csx together. `contrib/raycast/demo/` holds a stand-in `csx` that prints made-up rows for
+store screenshots. Run the checks in `contrib/raycast/csx-tabs`: `npm run build`,
+`node --test ../test/*.test.ts ../demo/demo.test.ts`, `npx tsc -p ../test/tsconfig.json`,
+`npx eslint src`, `npx prettier --check .` and
+`npx prettier --config .prettierrc --check ../test ../demo`.
 
 Data flow: **sources → `index::sync` → `Db` (FTS5/trigram + `embeddings`
 BLOBs) → `search` / `rag::retrieve` → `output` / `AskEngine` → CLI, daemon, or

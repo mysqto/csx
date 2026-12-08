@@ -25,8 +25,8 @@ jobs:
           cache-dependency-path: contrib/raycast/csx-tabs/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm test
-      - run: node --test ../demo/demo.test.ts
+      - run: node --test ../test/*.test.ts ../demo/demo.test.ts
       - run: npx tsc -p tsconfig.json
-      - run: npx eslint src test
-      - run: npx prettier --check .
+      - run: npx tsc -p ../test/tsconfig.json
+      - run: npx eslint src
+      - run: npx prettier --check . && npx prettier --config .prettierrc --check ../test ../demo
