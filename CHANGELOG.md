@@ -6,6 +6,8 @@ All notable changes to csx are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
 - **Devin CLI sessions are indexed.** `csx sync`, `serve` and `mcp` read
@@ -133,4 +135,6 @@ First release.
 - Test suite covers logic to ≥98% line and region; OS/network I/O lives in
   `*_shim.rs` files behind traits (see `AGENTS.md`).
 
+[0.3.0]: https://github.com/mysqto/csx/releases/tag/v0.3.0
+[0.2.0]: https://github.com/mysqto/csx/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mysqto/csx/releases/tag/v0.1.0
