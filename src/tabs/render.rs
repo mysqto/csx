@@ -34,6 +34,14 @@ fn title(r: &Row) -> &str {
     }
 }
 
+/// The row's terminal id, with `@<host>` for a tab on a remote host.
+fn terminal_label(r: &Row) -> String {
+    match &r.host {
+        Some(h) => format!("{}@{h}", r.terminal),
+        None => r.terminal.clone(),
+    }
+}
+
 /// The row's cwd: the tab's, else the agent's.
 fn cwd(r: &Row) -> Option<&str> {
     r.cwd
@@ -115,7 +123,7 @@ fn rows_table(report_rows: &[Row]) -> String {
             words.join(" ")
         });
         rows.push([
-            dash(&r.terminal),
+            dash(&terminal_label(r)),
             dash(&cut(&one_line(title(r)), HUMAN_TITLE_MAX)),
             dash(cwd(r).unwrap_or("")),
             dash(&agent),
@@ -290,11 +298,17 @@ fn subtitle(r: &Row, home: Option<&str>, now_ms: i64) -> String {
         parts.extend(a.updated_at.map(|t| ago(t, now_ms)));
         parts.push(a.tool.clone());
     }
-    parts.push(r.terminal.clone());
+    parts.push(terminal_label(r));
     parts.extend(cwd(r).map(|c| shorten_home(c, home)));
-    parts.extend(prompt_part(
-        r.agent.as_ref().and_then(|a| a.last_prompt.as_deref()),
-    ));
+    let agent = r.agent.as_ref();
+    match prompt_part(agent.and_then(|a| a.last_prompt.as_deref())) {
+        Some(p) => parts.push(p),
+        None => parts.extend(
+            agent
+                .and_then(|a| a.activity.as_deref())
+                .map(|t| cut(&one_line(t), PROMPT_MAX)),
+        ),
+    }
     parts.retain(|p| !p.is_empty());
     parts.join(" · ")
 }
@@ -655,6 +669,39 @@ mod tests {
     }
 
     #[test]
+    fn remote_rows_name_their_host_and_show_the_activity() {
+        let mut remote = row(
+            "rex",
+            Some("rex:@studio/s/w/b"),
+            "shell",
+            Some("/home/me/api"),
+        );
+        remote.host = Some("studio".into());
+        remote.agent = Some(AgentInfo {
+            tool: "codex".into(),
+            status: AgentStatus::Busy,
+            activity: Some("Running   the\nmigration".into()),
+            ..AgentInfo::default()
+        });
+        let mut prompted = remote.clone();
+        prompted.agent.as_mut().unwrap().last_prompt = Some("add an index".into());
+        let r = report(vec![remote, prompted], &[]);
+        let items = alfred(&r);
+        // The activity stands in for a last prompt, on one line.
+        assert_eq!(
+            items[0]["subtitle"],
+            "● busy · codex · rex@studio · /home/me/api · Running the migration"
+        );
+        // A last prompt wins over the activity.
+        assert_eq!(
+            items[1]["subtitle"],
+            "● busy · codex · rex@studio · /home/me/api · “add an index”"
+        );
+        let human = render_human(&r);
+        assert!(human.contains("rex@studio"), "{human}");
+    }
+
+    #[test]
     fn hidden_origins_are_named_in_every_output() {
         let mut job = row("ghostty", Some("ghostty:1"), "zsh", Some("/Users/me/w"));
         job.agent = Some(AgentInfo {
@@ -937,7 +984,9 @@ mod tests {
                 updated_at: Some(1_793_156_134_829),
                 resume_command: s("cd '/Users/me/work/acme' && claude --resume 0f1e2d3c"),
                 origin: Some(crate::model::Origin::User),
+                activity: None,
             }),
+            host: None,
         };
         let plain = Tab {
             terminal: "iterm2".into(),
@@ -961,8 +1010,29 @@ mod tests {
             }),
             ..Tab::default()
         };
+        let remote = Tab {
+            terminal: "rex".into(),
+            ref_: s("rex:@studio/session:s1/window:w1/block:b1"),
+            title: "shell".into(),
+            cwd: s("/home/me/api"),
+            window: 1,
+            index: 1,
+            agent: Some(AgentInfo {
+                tool: "codex".into(),
+                pid: 812,
+                cwd: s("/home/me/api"),
+                session_id: s("6e7f8a9b-0000-4000-8000-00000000cafe"),
+                title: s("Speed up the importer"),
+                status: AgentStatus::Idle,
+                updated_at: Some(1_793_153_000_000),
+                activity: s("Waiting for review"),
+                ..AgentInfo::default()
+            }),
+            host: s("studio"),
+            ..Tab::default()
+        };
         let mut r = report(
-            vec![claude, plain, tabless],
+            vec![claude, plain, tabless, remote],
             &["kitty: remote control is off"],
         );
         r.closed = Some(vec![ClosedSession {

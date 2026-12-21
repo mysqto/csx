@@ -51,6 +51,7 @@ fn pane_tab(p: &InnerPane, ref_: Option<String>, window: u32, index: u32) -> Tab
         window,
         index,
         agent: None,
+        host: None,
     }
 }
 

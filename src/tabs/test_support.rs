@@ -19,13 +19,15 @@ pub(crate) fn log() -> Log {
     Rc::new(RefCell::new(Vec::new()))
 }
 
-/// OS ports. `run` answers by the whole command line from `lines`, else by
+/// OS ports. `run` answers by the whole command line from `queued` (one
+/// answer per call, in order), else from `lines`, else by
 /// `"<program> <first arg>"` from `answers`; a missing key is an error. `run_jxa` records the script and answers from
 /// `osa_answers` in order, then with `""`. Every call is logged.
 pub(crate) struct FakeOs {
     pub log: Log,
     pub answers: HashMap<String, std::result::Result<String, String>>,
     pub lines: HashMap<String, std::result::Result<String, String>>,
+    pub queued: RefCell<HashMap<String, VecDeque<String>>>,
     pub osa_answers: RefCell<VecDeque<std::result::Result<String, String>>>,
     pub scripts: RefCell<Vec<String>>,
 }
@@ -36,6 +38,7 @@ impl FakeOs {
             log: log.clone(),
             answers: HashMap::new(),
             lines: HashMap::new(),
+            queued: RefCell::new(HashMap::new()),
             osa_answers: RefCell::new(VecDeque::new()),
             scripts: RefCell::new(Vec::new()),
         }
@@ -66,6 +69,17 @@ impl FakeOs {
         self
     }
 
+    /// Answer the whole command line `line` with `out` once, before any
+    /// answer from [`FakeOs::answer_line`]. Queued answers go out in order.
+    pub fn answer_once(self, line: &str, out: &str) -> Self {
+        self.queued
+            .borrow_mut()
+            .entry(line.into())
+            .or_default()
+            .push_back(out.into());
+        self
+    }
+
     /// Fail `key` with `err`.
     pub fn fail(mut self, key: &str, err: &str) -> Self {
         self.answers.insert(key.into(), Err(err.into()));
@@ -89,6 +103,14 @@ impl CommandRunner for FakeOs {
             .push(format!("run:{program} {}", args.join(" ")));
         let line = format!("{program} {}", args.join(" "));
         let key = format!("{program} {}", args.first().copied().unwrap_or(""));
+        if let Some(out) = self
+            .queued
+            .borrow_mut()
+            .get_mut(&line)
+            .and_then(VecDeque::pop_front)
+        {
+            return Ok(out);
+        }
         match self.lines.get(&line).or_else(|| self.answers.get(&key)) {
             Some(Ok(out)) => Ok(out.clone()),
             Some(Err(e)) => Err(Error::other(e.clone())),

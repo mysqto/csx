@@ -350,6 +350,29 @@ csx never starts a Rex server to list or focus. The `rex` command is often not
 on PATH, so csx also looks in the Rex app folder,
 `~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`.
 
+### Remote Rex hosts
+
+csx also lists the tabs of the other Rex servers in `rex hosts list`. It reads
+each host with `rex -S <label>`, with a 3-second limit per call.
+
+- A remote row shows its host, as `rex@studio` in the table and Alfred, and as
+  `Rex · studio` in Raycast. Its ref is `rex:@<host>/<session>/<window>/<block>`.
+- csx cannot read the process table or the agents' session files on another
+  machine. It recognizes an agent from the program in the Rex block, and it
+  takes the details from Rex: the terminal title, busy or idle from the status
+  the agent reports (OSC 7501), the current activity, the last activity time,
+  and the session id from the resume command the agent reports (OSC 7577).
+- A remote row has no last prompt and no resume command. Closed sessions on a
+  remote host are not listed.
+- To focus a remote tab, the Rex app must run and be connected to that host.
+  csx then selects the session and tab in the app. If the app is not connected,
+  csx asks Rex to connect (Rex allows this only for a host the app paused). If
+  that does not work, csx tells you to switch to the host in Rex first.
+- A host that does not answer is skipped without a warning. A host that answers
+  with an error adds a warning, and the other rows stay.
+- csx skips a host that is this Mac's own Rex server, so its tabs do not show
+  twice.
+
 ### Supported agents
 
 | Agent (tool id)        | How csx finds the session                                      | Details shown |

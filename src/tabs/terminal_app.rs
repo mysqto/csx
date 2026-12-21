@@ -110,6 +110,7 @@ impl TerminalBackend for TerminalApp {
                         window: wi as u32 + 1,
                         index: ti as u32 + 1,
                         agent: None,
+                        host: None,
                     });
                 }
             }

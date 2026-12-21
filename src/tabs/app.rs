@@ -106,10 +106,14 @@ pub fn list(
         if !selected && !with_inner {
             continue;
         }
-        match b.list(ports) {
+        let mut found = Vec::new();
+        match b.list_with_warnings(ports, &mut found) {
             Ok(tabs) => outer.extend(tabs.unwrap_or_default()),
             Err(e) if selected => warnings.push(warning(b.id(), &e)),
             Err(_) => {}
+        }
+        if selected {
+            warnings.extend(found);
         }
     }
     sort_rows(&mut outer);
@@ -651,6 +655,53 @@ mod tests {
         let r = run_list(&os, b, vec![agent(1, None, None)], &opts());
         assert_eq!(ids(&r.rows), ["iterm2:a"]);
         assert_eq!(r.warnings, ["ps: ps failed: denied"]);
+    }
+
+    /// A backend with one tab and one warning, as Rex has for a remote host
+    /// that fails.
+    struct Warns;
+    impl TerminalBackend for Warns {
+        fn id(&self) -> &'static str {
+            "rex"
+        }
+        fn list(&self, _: &Ports) -> Result<Option<Vec<Tab>>> {
+            Ok(None)
+        }
+        fn list_with_warnings(&self, _: &Ports, w: &mut Vec<String>) -> Result<Option<Vec<Tab>>> {
+            w.push("rex: host studio: boom".into());
+            Ok(Some(vec![tab("rex", "rex:@studio/s/w/b", "shell", 1, 1)]))
+        }
+        fn focus(&self, _: &Ports, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn focus_tty(&self, _: &Ports, _: &str) -> Result<bool> {
+            Ok(false)
+        }
+    }
+
+    #[test]
+    fn list_keeps_backend_warnings_only_for_selected_terminals() {
+        let l = log();
+        let os = FakeOs::new(&l).answer("ps -axo", "");
+        let r = run_list(&os, vec![Box::new(Warns)], vec![], &opts());
+        assert_eq!(ids(&r.rows), ["rex:@studio/s/w/b"]);
+        assert_eq!(r.warnings, ["rex: host studio: boom"]);
+        // Listed only to nest tmux panes: no warning, and the row is filtered out.
+        let only_tmux = ListOptions {
+            terminals: vec!["tmux".into()],
+            ..opts()
+        };
+        let r = run_list(&os, vec![Box::new(Warns)], vec![], &only_tmux);
+        assert!(
+            r.rows.is_empty() && r.warnings.is_empty(),
+            "{:?}",
+            r.warnings
+        );
+        let w = Warns;
+        let p = os.ports();
+        assert!(w.list(&p).unwrap().is_none());
+        w.focus(&p, "x").unwrap();
+        assert!(!w.focus_tty(&p, "ttys1").unwrap());
     }
 
     #[test]

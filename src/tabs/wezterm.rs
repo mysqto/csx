@@ -153,6 +153,7 @@ impl TerminalBackend for WezTerm {
                 window: p.window,
                 index: p.index,
                 agent: None,
+                host: None,
             });
         }
         Ok(Some(tabs))

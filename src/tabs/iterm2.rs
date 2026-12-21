@@ -126,6 +126,7 @@ impl TerminalBackend for ITerm2 {
                             window: wi as u32 + 1,
                             index: ti as u32 + 1,
                             agent: None,
+                            host: None,
                         });
                     }
                 }

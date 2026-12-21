@@ -53,6 +53,30 @@
         "resume_command": null,
         "origin": null
       }
+    },
+    {
+      "terminal": "rex",
+      "ref": "rex:@studio/session:s1/window:w1/block:b1",
+      "title": "shell",
+      "cwd": "/home/me/api",
+      "tty": null,
+      "window": 1,
+      "index": 1,
+      "agent": {
+        "tool": "codex",
+        "pid": 812,
+        "tty": null,
+        "cwd": "/home/me/api",
+        "session_id": "6e7f8a9b-0000-4000-8000-00000000cafe",
+        "title": "Speed up the importer",
+        "last_prompt": null,
+        "status": "idle",
+        "updated_at": 1793153000000,
+        "resume_command": null,
+        "origin": null,
+        "activity": "Waiting for review"
+      },
+      "host": "studio"
     }
   ],
   "warnings": ["kitty: remote control is off"],

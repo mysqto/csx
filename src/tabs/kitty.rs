@@ -77,6 +77,7 @@ fn parse_entries(json: &str, procs: &ProcessTable) -> Result<Vec<Entry>> {
                         window: wi as u32 + 1,
                         index: ti as u32 + 1,
                         agent: None,
+                        host: None,
                     },
                 ));
             }

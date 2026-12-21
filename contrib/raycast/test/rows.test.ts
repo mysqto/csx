@@ -10,8 +10,10 @@ import {
   parseReport,
   rowCwd,
   rowKey,
+  rowActivity,
   rowKeywords,
   rowPrompt,
+  rowTerminal,
   rowTitle,
   shortenHome,
   terminalName,
@@ -178,6 +180,48 @@ test("parseReport reads the shared fixture that the csx Rust tests also check", 
   assert.deepEqual(r, raw);
   assert.equal(rowTitle(r.rows[2]), "gemini");
   assert.equal(rowKey(r.rows[2], 2), "tty:ttys009#2");
+  const remote = r.rows[3];
+  assert.equal(remote.host, "studio");
+  assert.equal(rowTerminal(remote), "Rex · studio");
+  assert.equal(rowActivity(remote), "Waiting for review");
+  assert.equal(rowTitle(remote), "Speed up the importer");
+  // Local rows carry no host key, so they still equal the raw JSON.
+  assert.ok(!("host" in r.rows[0]) && !("activity" in r.rows[0].agent!));
+});
+
+const remoteRow = {
+  terminal: "rex",
+  ref: "rex:@studio/s/w/b",
+  title: "shell",
+  cwd: "/home/me/api",
+  tty: null,
+  window: 1,
+  index: 1,
+  host: "studio",
+  agent: { ...agentRow.agent, tty: null, last_prompt: null, activity: "Running   the\n migration" },
+};
+
+test("remote rows name their host and show the activity", () => {
+  const [r, local] = parseReport(report([remoteRow, plainRow])).rows;
+  assert.equal(rowTerminal(r), "Rex · studio");
+  assert.equal(rowTerminal(local), "iTerm2");
+  assert.equal(rowActivity(r), "Running the migration");
+  assert.equal(rowActivity(local), null);
+  assert.equal(rowActivity({ ...r, agent: { ...r.agent!, activity: " \n " } }), null);
+  const long = rowActivity({ ...r, agent: { ...r.agent!, activity: "y".repeat(200) } });
+  assert.equal(Array.from(long!).length, 80);
+  const kw = rowKeywords(r);
+  for (const w of ["studio", "Running", "migration", "rex", "Rex", "api"]) {
+    assert.ok(kw.includes(w), w);
+  }
+});
+
+test("parseReport ignores a host or activity that is not text", () => {
+  const odd = { ...remoteRow, host: 5, agent: { ...remoteRow.agent, activity: ["x"] } };
+  const [r] = parseReport(report([odd])).rows;
+  assert.ok(!("host" in r));
+  assert.ok(!("activity" in r.agent!));
+  assert.equal(rowTerminal(r), "Rex");
 });
 
 const closedEntry = {

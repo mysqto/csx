@@ -60,6 +60,10 @@ pub struct AgentInfo {
     pub resume_command: Option<String>,
     /// Who started the agent; `None` when the process shows nothing.
     pub origin: Option<crate::model::Origin>,
+    /// What the agent says it is doing, one line, when its terminal reports
+    /// it. Rex sets it for agents on a remote host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
 }
 
 /// One terminal tab, optionally with an agent running in it.
@@ -83,6 +87,10 @@ pub struct Tab {
     pub index: u32,
     /// Agent running in the tab, if any.
     pub agent: Option<AgentInfo>,
+    /// The remote host the tab runs on, by the label the terminal gives it.
+    /// `None` for a tab on this Mac.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// A row is a [`Tab`]. An agent with no tab is a tab with terminal `""`, the
@@ -274,6 +282,15 @@ pub trait TerminalBackend {
     fn id(&self) -> &'static str;
     /// List tabs. `Ok(None)` when the app is not running.
     fn list(&self, ports: &Ports) -> Result<Option<Vec<Tab>>>;
+    /// [`list`](Self::list), and add problems that leave the other tabs, such
+    /// as one remote host that fails, to `warnings`.
+    fn list_with_warnings(
+        &self,
+        ports: &Ports,
+        _warnings: &mut Vec<String>,
+    ) -> Result<Option<Vec<Tab>>> {
+        self.list(ports)
+    }
     /// Focus a tab whose ref this backend issued.
     fn focus(&self, ports: &Ports, tab_ref: &str) -> Result<()>;
     /// Focus the tab that owns `tty`. `Ok(false)` when this app has no such tab.
@@ -289,15 +306,17 @@ pub trait TerminalBackend {
 }
 
 /// True when every query word (compared case-insensitively) appears in the joined searchable
-/// fields: title, cwd, terminal, agent tool, agent title, last prompt and
-/// session id. An empty query matches every row.
+/// fields: title, cwd, terminal, host, agent tool, agent title, last prompt,
+/// activity and session id. An empty query matches every row.
 pub fn matches_query(row: &Row, words: &[String]) -> bool {
     let mut parts: Vec<&str> = vec![&row.title, &row.terminal];
     parts.extend(row.cwd.as_deref());
+    parts.extend(row.host.as_deref());
     if let Some(a) = &row.agent {
         parts.push(&a.tool);
         parts.extend(a.title.as_deref());
         parts.extend(a.last_prompt.as_deref());
+        parts.extend(a.activity.as_deref());
         parts.extend(a.session_id.as_deref());
     }
     words_match(&parts, words)
@@ -403,6 +422,15 @@ mod tests {
         assert!(!matches_query(&r, &words("csx missing")));
         let plain = tab("tmux", 1, 1, "x");
         assert!(!matches_query(&plain, &words("claude")));
+        let mut remote = tab("rex", 1, 1, "shell");
+        remote.host = Some("studio".into());
+        remote.agent = Some(AgentInfo {
+            tool: "codex".into(),
+            activity: Some("Running the migration".into()),
+            ..AgentInfo::default()
+        });
+        assert!(matches_query(&remote, &words("studio migration")));
+        assert!(!matches_query(&r, &words("studio")));
     }
 
     #[test]
@@ -605,6 +633,9 @@ mod tests {
         let os = FakeOs::new(&log());
         let p = os.ports();
         assert!(Bare.list(&p).unwrap().is_none());
+        let mut w = Vec::new();
+        assert!(Bare.list_with_warnings(&p, &mut w).unwrap().is_none());
+        assert!(w.is_empty());
         Bare.focus(&p, "x").unwrap();
         assert!(!Bare.focus_tty(&p, "ttys1").unwrap());
         let e = Bare.open_tab(&p, "/x", "y").unwrap_err();
@@ -678,6 +709,19 @@ mod tests {
         let v = serde_json::to_value(&t).unwrap();
         assert_eq!(v["ref"], "w1");
         assert_eq!(v["agent"]["status"], "busy");
+        // A tab on this Mac leaves out host and activity.
+        assert!(v.get("host").is_none() && v["agent"].get("activity").is_none());
+        let remote = Tab {
+            host: Some("studio".into()),
+            agent: Some(AgentInfo {
+                activity: Some("tests".into()),
+                ..AgentInfo::default()
+            }),
+            ..Tab::default()
+        };
+        let v = serde_json::to_value(&remote).unwrap();
+        assert_eq!(v["host"], "studio");
+        assert_eq!(v["agent"]["activity"], "tests");
         assert_eq!(AgentInfo::default().status, AgentStatus::Unknown);
         let r = TabsReport::default();
         assert!(r.rows.is_empty() && r.warnings.is_empty());
