@@ -290,7 +290,7 @@ fn parse_ref(tab_ref: &str) -> Result<Target<'_>> {
     let parts: Vec<&str> = rest.split('/').collect();
     match parts[..] {
         [session, window, block]
-            if host != Some("") && [session, window, block].iter().all(|p| !p.is_empty()) =>
+            if host != Some("") && [session, window, block].iter().all(|p| safe_id(p)) =>
         {
             Ok(Target {
                 host,
@@ -407,9 +407,27 @@ fn rfc3339_ms(s: &str) -> Option<i64> {
     Some((secs - offset) * 1000 + ms)
 }
 
-/// A title without the glyphs and spaces some agents put first, such as
-/// Claude Code's `✳ `. `None` when nothing is left.
+/// `s` without control characters. Text from a remote host goes through it,
+/// so it cannot carry escape sequences to a terminal that shows it.
+fn plain(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// True for an id that is safe to pass to `rex` and to put in a ref: ASCII
+/// letters, digits, `:`, `-`, `_` and `.`, not starting with `-`. A remote
+/// host could otherwise send an id that `rex` reads as a flag.
+fn safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('-')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_' | '.'))
+}
+
+/// A title without control characters and without the glyphs and spaces some
+/// agents put first, such as Claude Code's `✳ `. `None` when nothing is left.
 fn clean_title(s: &str) -> Option<String> {
+    let s = plain(s);
     let t = s.trim_start_matches(|c: char| !c.is_alphanumeric()).trim();
     (!t.is_empty()).then(|| t.to_string())
 }
@@ -418,9 +436,9 @@ fn clean_title(s: &str) -> Option<String> {
 /// the window label up or there is none.
 fn pane_title(window: &str, block: &str) -> String {
     if generated_label(window) || window.is_empty() {
-        block.to_string()
+        plain(block)
     } else {
-        window.to_string()
+        plain(window)
     }
 }
 
@@ -482,11 +500,15 @@ impl Rex {
         };
         let list: SessionList = parse("ls", &out)?;
         let mut tabs = Vec::new();
-        for (si, s) in list.sessions.iter().enumerate() {
+        // Ids that are not safe are skipped, with what they hold.
+        let sessions = list.sessions.iter().filter(|s| safe_id(&s.session_id));
+        for (si, s) in sessions.enumerate() {
             let out = self.rex_at(ports, at, &["session", "inspect", &s.session_id, "--json"])?;
             let view: Session = parse("session inspect", &out)?;
-            for (wi, w) in view.windows.iter().enumerate() {
-                for b in w.layers.iter().flat_map(|l| &l.blocks) {
+            let windows = view.windows.iter().filter(|w| safe_id(&w.window_id));
+            for (wi, w) in windows.enumerate() {
+                let blocks = w.layers.iter().flat_map(|l| &l.blocks);
+                for b in blocks.filter(|b| safe_id(&b.block_id)) {
                     let fg = self
                         .block_call::<ProcessReport>(ports, at, &b.block_id, "process")
                         .and_then(|r| r.foreground);
@@ -497,7 +519,7 @@ impl Rex {
                         terminal: REX.id.into(),
                         ref_: Some(remote_ref(host, &s.session_id, &w.window_id, &b.block_id)),
                         title: pane_title(&w.label, &b.label),
-                        cwd: fg.and_then(|p| p.cwd),
+                        cwd: fg.and_then(|p| p.cwd).map(|c| plain(&c)),
                         tty: None,
                         window: si as u32 + 1,
                         index: wi as u32 + 1,
@@ -555,7 +577,7 @@ impl Rex {
         Some(AgentInfo {
             tool,
             pid: p.pid,
-            cwd: p.cwd.clone(),
+            cwd: p.cwd.as_deref().map(plain),
             session_id,
             title,
             status,
@@ -1437,6 +1459,61 @@ mod tests {
             "2026-12-21T08:03:36+",
         ] {
             assert_eq!(rfc3339_ms(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn remote_text_loses_control_characters_and_unsafe_ids_are_skipped() {
+        assert_eq!(plain("a\x1b]0;x\x07b\u{9b}c"), "a]0;xbc");
+        assert_eq!(
+            clean_title("\x1b[31m✳ Fix\x07").as_deref(),
+            Some("31m✳ Fix")
+        );
+        assert_eq!(pane_title("Window 0a1b2c3d", "sh\x1b[2J"), "sh[2J");
+        for ok in ["session:01a2-b3", "block:1", "w", "a_b.c"] {
+            assert!(safe_id(ok), "{ok}");
+        }
+        for bad in ["", "--server=evil", "-S", "a/b", "a b", "a\x1b", "é"] {
+            assert!(!safe_id(bad), "{bad}");
+        }
+        let hosts = r#"{"hosts":[{"host":{"label":"h"}}]}"#;
+        let l = log();
+        let os = FakeOs::new(&l)
+            .answer("pgrep -x", "1")
+            .answer("ps -axo", "")
+            .answer_line(&line("ls --json"), r#"{"sessions":[]}"#)
+            .answer_line(&line("hosts list --json"), hosts)
+            .answer_line(
+                &rline("h", "ls --json"),
+                r#"{"sessions":[{"session_id":"--server=evil"},{"session_id":"session:ok"}]}"#,
+            )
+            .answer_line(
+                &rline("h", "session inspect session:ok --json"),
+                r#"{"windows":[
+                    {"window_id":"-w","layers":[{"blocks":[{"block_id":"block:a"}]}]},
+                    {"window_id":"window:ok","label":"T\u001b]0;x\u0007","layers":[{"blocks":[
+                        {"block_id":"-b"},{"block_id":"block:ok"}]}]}]}"#,
+            )
+            .answer_line(
+                &rline("h", "block call -b block:ok process"),
+                r#"{"foreground":{"pid":3,"name":"fish","cwd":"/x\u001b[2J"}}"#,
+            )
+            .fail(&format!("{CLI} --autostart=false"), "unexpected call");
+        let tabs = rex().list(&os.ports()).unwrap().unwrap();
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(
+            tabs[0].ref_.as_deref(),
+            Some("rex:@h/session:ok/window:ok/block:ok")
+        );
+        assert_eq!(tabs[0].title, "T]0;x");
+        assert_eq!(tabs[0].cwd.as_deref(), Some("/x[2J"));
+        assert!(!l
+            .borrow()
+            .iter()
+            .any(|c| c.contains("evil") || c.contains(" -b -b")));
+        // A ref with an unsafe id is refused before rex runs.
+        for bad in ["rex:@h/--server=x/w/b", "rex:s/-w/b", "rex:s/w/b c"] {
+            assert!(parse_ref(bad).is_err(), "{bad}");
         }
     }
 

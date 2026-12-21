@@ -81,11 +81,18 @@ fn origin_word(origin: Option<Origin>) -> Option<&'static str> {
 
 /// `s`, or `-` when it is empty.
 fn dash(s: &str) -> String {
+    let s = printable(s);
     if s.is_empty() {
         "-".to_string()
     } else {
-        s.to_string()
+        s
     }
+}
+
+/// `s` without control characters, so text from a tab or a remote host
+/// cannot send escape sequences to the terminal that shows the table.
+fn printable(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// One line per row under a header, warnings first, then the closed
@@ -94,7 +101,7 @@ pub fn render_human(report: &TabsReport) -> String {
     let mut out: String = report
         .warnings
         .iter()
-        .map(|w| format!("warning: {w}\n"))
+        .map(|w| format!("warning: {}\n", printable(w)))
         .collect();
     if report.rows.is_empty() {
         out.push_str("no matching tabs\n");
@@ -146,7 +153,7 @@ fn closed_table(closed: &[ClosedSession]) -> String {
                 Some(w) => format!("{} {w}", c.tool),
                 None => c.tool.clone(),
             };
-            [tool, dash(&cut(&title, HUMAN_TITLE_MAX)), c.cwd.clone()]
+            [tool, dash(&cut(&title, HUMAN_TITLE_MAX)), printable(&c.cwd)]
         })
         .collect();
     table(&rows)
@@ -666,6 +673,25 @@ mod tests {
             "○ idle · 5m ago · claude-code · ghostty · ~/w"
         );
         assert_eq!(items[1]["subtitle"], "closed · 2d ago · codex · ~/x");
+    }
+
+    #[test]
+    fn render_human_drops_control_characters() {
+        let mut r = row(
+            "rex",
+            Some("rex:@h/s/w/b"),
+            "evil\x1b]0;pwned\x07title",
+            Some("/x\x1b[2J"),
+        );
+        r.host = Some("h".into());
+        let mut rep = report(vec![r], &["rex: host h: bad\x1b[31m"]);
+        rep.closed = Some(vec![closed("codex", "u1", Some("t"), "/c\x1b[0m")]);
+        let out = render_human(&rep);
+        assert!(!out.contains('\x1b') && !out.contains('\x07'), "{out:?}");
+        assert!(
+            out.contains("evil]0;pwnedtitle") && out.contains("/x[2J") && out.contains("bad[31m")
+        );
+        assert!(out.contains("/c[0m"));
     }
 
     #[test]
