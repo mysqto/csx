@@ -1,6 +1,11 @@
 # CSX Tabs Changelog
 
-## [Initial Version] - {PR_MERGE_DATE}
+## [Remote Rex Hosts] - {PR_MERGE_DATE}
+
+- Tabs on remote Rex hosts are listed. They show the host name, as in Rex · studio, and the agent's current activity. Search matches the host and the activity.
+- Requires csx 0.4.0 or later.
+
+## [Initial Version] - 2026-12-21
 
 - Search AI Sessions: list the terminal tabs that run Claude Code, Codex, Gemini CLI or another AI coding agent, and focus one.
 - Search Terminal Tabs: list every terminal tab and focus one.
