@@ -6,6 +6,31 @@ All notable changes to csx are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+### Added
+
+- **Remote Rex hosts.** `csx tabs` also lists the tabs of the other Rex
+  servers in `rex hosts list`, with a 3-second limit per host. A remote row
+  shows its host (`rex@studio` in the table and Alfred, `Rex · studio` in
+  Raycast) and has a `rex:@<host>/<session>/<window>/<block>` ref. csx takes
+  the agent details from Rex: the tool from the program in the block, the
+  title, busy or idle and the current activity from the status the agent
+  reports, and the session id from its resume command. A host that does not
+  answer is skipped. Remote rows have no last prompt and no resume command.
+- **Focus a remote tab.** `csx tabs focus` selects the session and tab in the
+  Rex app when the app is connected to the host. If it is not connected,
+  csx says to switch to the host in Rex first.
+- JSON rows gain `host` and agents gain `activity`. Both are left out when
+  empty. Search matches them too.
+
+### Security
+
+- Text from a remote host loses its control characters, and the human table
+  strips them from every cell and warning. Remote session, window and block
+  ids must be ASCII letters, digits, `:`, `-`, `_` or `.` and must not start
+  with `-`. csx skips other ids and refuses a ref that contains one.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
@@ -135,6 +160,7 @@ First release.
 - Test suite covers logic to ≥98% line and region; OS/network I/O lives in
   `*_shim.rs` files behind traits (see `AGENTS.md`).
 
+[0.4.0]: https://github.com/mysqto/csx/releases/tag/v0.4.0
 [0.3.0]: https://github.com/mysqto/csx/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mysqto/csx/releases/tag/v0.2.0
 [0.1.0]: https://github.com/mysqto/csx/releases/tag/v0.1.0
